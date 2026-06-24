@@ -1,0 +1,348 @@
+import React, { useMemo, useState } from "react";
+import {
+  SafeAreaView,
+  View,
+  Text,
+  Image,
+  FlatList,
+  TouchableOpacity,
+  Modal,
+  StyleSheet,
+} from "react-native";
+import { Plus, Minus, X, ShoppingBag, Check } from "lucide-react-native";
+
+// ---- Design tokens --------------------------------------------------
+const T = {
+  paper: "#F6F4EF",
+  paperDeep: "#E8E3D8",
+  ink: "#18171A",
+  inkSoft: "#6B6760",
+  terminal: "#15140F",
+  terminalLine: "#33312A",
+  amber: "#FFB400",
+};
+const SWATCHES = ["#C9C2AE", "#B9C2B0", "#C7B2A4", "#AEB8C2", "#CDBBA8"];
+
+// ---- Static product catalog (swap for a fetch() call later) --------
+const PRODUCTS = [
+  { id: "p01", name: "Wireless Earbuds", price: 59, img: "earbuds" },
+  { id: "p02", name: "Cotton T-Shirt", price: 18, img: "tshirt" },
+  { id: "p03", name: "Ceramic Vase", price: 24, img: "vase" },
+  { id: "p04", name: "Yoga Mat", price: 32, img: "yogamat" },
+  { id: "p05", name: "Desk Lamp", price: 27, img: "desklamp" },
+  { id: "p06", name: "Running Sneakers", price: 65, img: "sneakers" },
+  { id: "p07", name: "Canvas Backpack", price: 48, img: "backpack" },
+  { id: "p08", name: "Sunglasses", price: 35, img: "sunglasses" },
+  { id: "p09", name: "Steel Water Bottle", price: 15, img: "waterbottle" },
+  { id: "p10", name: "Notebook Set", price: 12, img: "notebook" },
+  { id: "p11", name: "Bluetooth Speaker", price: 45, img: "speaker" },
+  { id: "p12", name: "Skincare Set", price: 38, img: "skincare" },
+];
+
+const money = (n) => `$${n.toFixed(2)}`;
+
+export default function App() {
+  const [cart, setCart] = useState({}); // { productId: qty }
+  const [cartOpen, setCartOpen] = useState(false);
+
+  const addToCart = (id) =>
+    setCart((c) => ({ ...c, [id]: (c[id] || 0) + 1 }));
+
+  const changeQty = (id, delta) =>
+    setCart((c) => {
+      const next = (c[id] || 0) + delta;
+      if (next <= 0) {
+        const { [id]: _, ...rest } = c;
+        return rest;
+      }
+      return { ...c, [id]: next };
+    });
+
+  const removeFromCart = (id) =>
+    setCart((c) => {
+      const { [id]: _, ...rest } = c;
+      return rest;
+    });
+
+  const cartItems = useMemo(
+    () =>
+      Object.entries(cart)
+        .map(([id, qty]) => ({ ...PRODUCTS.find((p) => p.id === id), qty }))
+        .filter((i) => i.id),
+    [cart]
+  );
+
+  const itemCount = cartItems.reduce((sum, i) => sum + i.qty, 0);
+  const subtotal = cartItems.reduce((sum, i) => sum + i.qty * i.price, 0);
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      {/* Header */}
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.title}>THE MARKET</Text>
+          <Text style={styles.subtitle}>Everything you need, one cart at a time.</Text>
+        </View>
+      </View>
+
+      {/* Product grid */}
+      <FlatList
+        data={PRODUCTS}
+        keyExtractor={(p) => p.id}
+        numColumns={2}
+        contentContainerStyle={{ padding: 16, paddingBottom: 90 }}
+        columnWrapperStyle={{ gap: 12 }}
+        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+        renderItem={({ item, index }) => {
+          const qty = cart[item.id] || 0;
+          return (
+            <View style={styles.card}>
+              <View
+                style={[
+                  styles.imageWrap,
+                  { backgroundColor: SWATCHES[index % SWATCHES.length] },
+                ]}
+              >
+                <Image
+                  source={{
+                    uri: `https://loremflickr.com/400/400/${item.img}?lock=${index + 1}`,
+                  }}
+                  style={styles.productImage}
+                />
+                <View style={styles.priceBadge}>
+                  <Text style={styles.priceBadgeText}>{money(item.price)}</Text>
+                </View>
+              </View>
+              <Text style={styles.productName}>{item.name}</Text>
+              <TouchableOpacity
+                style={[styles.addBtn, qty && { backgroundColor: T.terminal }]}
+                onPress={() => addToCart(item.id)}
+              >
+                {qty ? (
+                  <Check size={14} color={T.amber} />
+                ) : (
+                  <Plus size={14} color={T.paper} />
+                )}
+                <Text style={[styles.addBtnText, qty && { color: T.amber }]}>
+                  {qty ? `Added · ${qty}` : "Add to cart"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          );
+        }}
+      />
+
+      {/* Bottom bar -> opens cart modal */}
+      <TouchableOpacity style={styles.bottomBar} onPress={() => setCartOpen(true)}>
+        <View style={styles.bottomBarLeft}>
+          <ShoppingBag size={18} color={T.amber} />
+          <Text style={styles.bottomBarCount}>{itemCount}</Text>
+        </View>
+        <Text style={styles.bottomBarTotal}>{money(subtotal)}</Text>
+        <Text style={styles.bottomBarCta}>View cart</Text>
+      </TouchableOpacity>
+
+      {/* Cart modal, receipt-styled */}
+      <Modal visible={cartOpen} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.receipt}>
+            <View style={styles.receiptHeader}>
+              <Text style={styles.receiptTitle}>YOUR CART</Text>
+              <TouchableOpacity onPress={() => setCartOpen(false)}>
+                <X size={18} color={T.paper} />
+              </TouchableOpacity>
+            </View>
+
+            {cartItems.length === 0 ? (
+              <Text style={styles.emptyText}>
+                Your receipt is empty. Add something from the shelf.
+              </Text>
+            ) : (
+              <FlatList
+                data={cartItems}
+                keyExtractor={(i) => i.id}
+                contentContainerStyle={{ paddingVertical: 8 }}
+                ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+                renderItem={({ item }) => (
+                  <View>
+                    <View style={styles.lineRow}>
+                      <Text style={styles.lineName}>{item.name}</Text>
+                      <View style={styles.dotLeader} />
+                      <Text style={styles.lineTotal}>
+                        {money(item.price * item.qty)}
+                      </Text>
+                    </View>
+                    <View style={styles.lineControls}>
+                      <View style={styles.stepper}>
+                        <TouchableOpacity
+                          style={styles.stepBtn}
+                          onPress={() => changeQty(item.id, -1)}
+                        >
+                          <Minus size={12} color="#E9E6DC" />
+                        </TouchableOpacity>
+                        <Text style={styles.stepQty}>{item.qty}</Text>
+                        <TouchableOpacity
+                          style={styles.stepBtn}
+                          onPress={() => changeQty(item.id, 1)}
+                        >
+                          <Plus size={12} color="#E9E6DC" />
+                        </TouchableOpacity>
+                      </View>
+                      <TouchableOpacity onPress={() => removeFromCart(item.id)}>
+                        <Text style={styles.removeText}>remove</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+              />
+            )}
+
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>TOTAL</Text>
+              <Text style={styles.totalValue}>{money(subtotal)}</Text>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: T.paper },
+  header: {
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: T.paperDeep,
+  },
+  title: { fontSize: 20, fontWeight: "700", color: T.ink, letterSpacing: -0.3 },
+  subtitle: { fontSize: 13, color: T.inkSoft, marginTop: 2 },
+
+  card: {
+    flex: 1,
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: T.paperDeep,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  imageWrap: {
+    width: "100%",
+    aspectRatio: 1,
+    borderRadius: 12,
+    marginBottom: 8,
+    overflow: "hidden",
+  },
+  productImage: {
+    width: "100%",
+    height: "100%",
+  },
+  priceBadge: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    backgroundColor: T.amber,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  priceBadgeText: { fontSize: 12, fontWeight: "700", color: T.terminal },
+  productName: { fontSize: 13, fontWeight: "500", color: T.ink, marginBottom: 8 },
+  addBtn: {
+    backgroundColor: T.ink,
+    borderRadius: 8,
+    paddingVertical: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  addBtnText: { fontSize: 13, fontWeight: "500", color: T.paper },
+
+  bottomBar: {
+    position: "absolute",
+    bottom: 16,
+    left: 16,
+    right: 16,
+    backgroundColor: T.terminal,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  bottomBarLeft: { flexDirection: "row", alignItems: "center", gap: 6 },
+  bottomBarCount: { color: T.amber, fontWeight: "600" },
+  bottomBarTotal: { color: "#E9E6DC", fontWeight: "600" },
+  bottomBarCta: { color: T.amber, fontWeight: "600" },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "flex-end",
+  },
+  receipt: {
+    backgroundColor: T.terminal,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    maxHeight: "75%",
+  },
+  receiptHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  receiptTitle: { color: T.amber, fontSize: 12, fontWeight: "700", letterSpacing: 1.5 },
+  emptyText: { color: "#8B8678", fontSize: 14, marginVertical: 24 },
+
+  lineRow: { flexDirection: "row", alignItems: "baseline" },
+  lineName: { color: "#E9E6DC", fontSize: 14 },
+  dotLeader: {
+    flexGrow: 1,
+    borderBottomWidth: 1,
+    borderColor: T.terminalLine,
+    borderStyle: "dotted",
+    marginHorizontal: 6,
+    marginBottom: 3,
+  },
+  lineTotal: { color: "#E9E6DC", fontSize: 14 },
+  lineControls: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 6,
+  },
+  stepper: { flexDirection: "row", alignItems: "center", gap: 8 },
+  stepBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#262318",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepQty: { color: "#E9E6DC", width: 18, textAlign: "center" },
+  removeText: { color: "#8B8678", fontSize: 12 },
+
+  totalRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    borderTopWidth: 1,
+    borderTopColor: T.terminalLine,
+    borderStyle: "dashed",
+    paddingTop: 12,
+    marginTop: 8,
+  },
+  totalLabel: { color: "#E9E6DC", fontSize: 13 },
+  totalValue: { color: T.amber, fontSize: 18, fontWeight: "700" },
+});
